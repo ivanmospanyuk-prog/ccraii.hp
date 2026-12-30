@@ -1,0 +1,2067 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Дуэльный Клуб Хогвартса — WebXR VR</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #06060c;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      color: #eee6d5;
+    }
+
+    canvas {
+      display: block;
+    }
+
+    /* 2D Desktop HUD */
+    #hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px 20px 84px;
+    }
+
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .hud-card {
+      background: rgba(12, 11, 22, 0.78);
+      border: 1px solid rgba(212, 175, 55, 0.42);
+      border-radius: 12px;
+      padding: 12px 16px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      pointer-events: auto;
+    }
+
+    .title-card h1 {
+      font-size: 17px;
+      letter-spacing: 0.6px;
+      color: #f3d27a;
+      margin-bottom: 4px;
+      font-weight: 700;
+    }
+
+    .title-card p {
+      font-size: 12px;
+      color: #c7c0b3;
+      line-height: 1.45;
+    }
+
+    .title-card kbd {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-size: 11px;
+      color: #fff;
+      font-family: inherit;
+    }
+
+    /* Microphone Status HUD */
+    .mic-card {
+      min-width: 250px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .mic-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .mic-status-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .mic-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: #6c7280;
+      box-shadow: 0 0 8px rgba(108, 114, 128, 0.5);
+      transition: all 0.2s ease;
+      flex-shrink: 0;
+    }
+
+    .mic-dot.listening {
+      background: #ff4757;
+      box-shadow: 0 0 12px #ff4757, 0 0 22px rgba(255, 71, 87, 0.7);
+      animation: pulseMic 1s infinite;
+    }
+
+    .mic-dot.recognized {
+      background: #2ed573;
+      box-shadow: 0 0 12px #2ed573;
+    }
+
+    .mic-dot.error {
+      background: #ffa502;
+    }
+
+    @keyframes pulseMic {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.7; }
+    }
+
+    .mic-btn {
+      background: rgba(212, 175, 55, 0.16);
+      border: 1px solid rgba(212, 175, 55, 0.55);
+      color: #f3d27a;
+      border-radius: 7px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .mic-btn:hover {
+      background: rgba(212, 175, 55, 0.32);
+    }
+
+    .mic-btn.active {
+      background: rgba(255, 71, 87, 0.25);
+      border-color: #ff6b81;
+      color: #ffd5db;
+    }
+
+    .mic-transcript {
+      font-size: 12px;
+      color: #b7c2d6;
+      background: rgba(0, 0, 0, 0.35);
+      border-radius: 6px;
+      padding: 6px 9px;
+      min-height: 28px;
+      display: flex;
+      align-items: center;
+    }
+
+    /* Bottom Spell Bar (Desktop Fallback) */
+    .spell-bar {
+      align-self: center;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+      pointer-events: auto;
+    }
+
+    .spell-pill {
+      background: rgba(14, 13, 26, 0.84);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-size: 12px;
+      color: #dfd8cb;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      transition: transform 0.12s, border-color 0.15s, background 0.15s;
+      backdrop-filter: blur(6px);
+    }
+
+    .spell-pill:hover {
+      transform: translateY(-2px);
+      border-color: rgba(243, 210, 122, 0.65);
+    }
+
+    .spell-pill.selected {
+      border-color: #f3d27a;
+      background: rgba(45, 36, 18, 0.88);
+      color: #fff;
+      box-shadow: 0 0 16px rgba(243, 210, 122, 0.3);
+    }
+
+    .spell-swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .spell-key {
+      font-size: 10px;
+      opacity: 0.65;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 4px;
+      padding: 0 4px;
+    }
+
+    /* Spell Toast */
+    #spell-toast {
+      position: fixed;
+      top: 18%;
+      left: 50%;
+      transform: translateX(-50%) scale(0.92);
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      text-shadow: 0 0 18px currentColor, 0 2px 10px rgba(0, 0, 0, 0.9);
+      z-index: 15;
+    }
+
+    #spell-toast.visible {
+      opacity: 1;
+      transform: translateX(-50%) scale(1);
+    }
+
+    body.in-vr #hud,
+    body.in-vr #spell-toast {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div class="hud-top">
+      <div class="hud-card title-card">
+        <h1>⚡ Дуэльный Клуб Хогвартса (WebXR)</h1>
+        <p>
+          <b>ПК:</b> Мышь — прицел · <kbd>Клик</kbd> / <kbd>Пробел</kbd> — каст · <kbd>1–5</kbd> / Колесо — выбор · <kbd>V</kbd> / ПКМ — голос<br />
+          <b>Meta Quest VR:</b> Зажми <kbd>Trigger</kbd>/<kbd>Grip</kbd> + скажи заклинание · <kbd>A</kbd> — каст · <kbd>B</kbd> — выбор
+        </p>
+      </div>
+
+      <div class="hud-card mic-card">
+        <div class="mic-header">
+          <div class="mic-status-row">
+            <span id="mic-dot" class="mic-dot"></span>
+            <span id="mic-label">Микрофон: ожидание</span>
+          </div>
+          <button id="mic-toggle-btn" class="mic-btn" type="button">Вкл. голос</button>
+        </div>
+        <div id="mic-transcript" class="mic-transcript">Скажите заклинание или нажмите кнопку</div>
+      </div>
+    </div>
+
+    <div class="spell-bar" id="spell-bar"></div>
+  </div>
+
+  <div id="spell-toast"></div>
+
+  <script type="module">
+    import * as THREE from './libs/three.module.min.js';
+
+    // Built-in WebXR VRButton (zero external CDN dependencies)
+    function createVRButton(renderer) {
+      const button = document.createElement('button');
+      button.id = 'VRButton';
+      Object.assign(button.style, {
+        position: 'fixed',
+        bottom: '20px',
+        left: '50%',
+        transform: 'translateX(-50%)',
+        padding: '12px 24px',
+        border: '1px solid #f3d27a',
+        borderRadius: '8px',
+        background: 'rgba(18, 15, 32, 0.85)',
+        color: '#f3d27a',
+        font: 'bold 14px "Segoe UI", sans-serif',
+        letterSpacing: '0.8px',
+        textAlign: 'center',
+        cursor: 'pointer',
+        zIndex: '20',
+        outline: 'none'
+      });
+
+      function showEnterVR() {
+        let currentSession = null;
+
+        async function onSessionStarted(session) {
+          session.addEventListener('end', onSessionEnded);
+          await renderer.xr.setSession(session);
+          button.textContent = 'EXIT VR';
+          currentSession = session;
+        }
+
+        function onSessionEnded() {
+          if (currentSession) {
+            currentSession.removeEventListener('end', onSessionEnded);
+            currentSession = null;
+          }
+          button.textContent = 'ENTER VR';
+        }
+
+        button.textContent = 'ENTER VR';
+        button.onclick = () => {
+          if (currentSession === null) {
+            const sessionInit = {
+              optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking', 'layers']
+            };
+            navigator.xr.requestSession('immersive-vr', sessionInit).then(onSessionStarted).catch((err) => {
+              console.warn('WebXR session failed:', err);
+              button.textContent = 'VR ERROR';
+            });
+          } else {
+            currentSession.end();
+          }
+        };
+      }
+
+      if ('xr' in navigator) {
+        button.textContent = 'CHECKING VR...';
+        navigator.xr.isSessionSupported('immersive-vr').then((supported) => {
+          if (supported) {
+            showEnterVR();
+          } else {
+            button.textContent = 'VR NOT SUPPORTED (ПК РЕЖИМ)';
+            button.style.opacity = '0.6';
+            button.style.cursor = 'default';
+          }
+        }).catch(() => {
+          button.textContent = 'VR NOT ALLOWED';
+          button.style.opacity = '0.6';
+        });
+      } else {
+        button.textContent = window.isSecureContext === false ? 'WEBXR NEEDS HTTPS' : 'VR NOT SUPPORTED (ПК РЕЖИМ)';
+        button.style.opacity = '0.6';
+        button.style.cursor = 'default';
+      }
+
+      return button;
+    }
+
+    // =========================================================================
+    // 1. SPELL DEFINITIONS
+    // =========================================================================
+    const SPELLS = [
+      {
+        id: 'avada',
+        name: 'Авада Кедавра',
+        colorHex: '#25ff4b',
+        color: 0x25ff4b,
+        effect: 'Уничтожает манекен (респавн 5 сек)',
+        keywords: ['авада', 'кедавра', 'кадавра', 'авадо', 'а вода', 'абракадабра', 'кедабра']
+      },
+      {
+        id: 'lumos',
+        name: 'Люмос',
+        colorHex: '#fff4c2',
+        color: 0xfff4c2,
+        effect: 'Зажигает яркий свет на палочке',
+        keywords: ['люмос', 'люмас', 'люмус', 'лимос', 'люмен', 'люмо', 'люнас']
+      },
+      {
+        id: 'nox',
+        name: 'Нокс',
+        colorHex: '#6384ff',
+        color: 0x6384ff,
+        effect: 'Гасит свет на кончике палочки',
+        keywords: ['нокс', 'нок', 'нох', 'нокт', 'ночь', 'ноус']
+      },
+      {
+        id: 'expelliarmus',
+        name: 'Экспеллиармус',
+        colorHex: '#ff2e2e',
+        color: 0xff2e2e,
+        effect: 'Резко отбрасывает манекен назад',
+        keywords: ['экспеллиармус', 'экспелиармус', 'экспел', 'армус', 'экспелли', 'испелиармус', 'эксперимент']
+      },
+      {
+        id: 'leviosa',
+        name: 'Вингардиум Левиоса',
+        colorHex: '#4ef2ff',
+        color: 0x4ef2ff,
+        effect: 'Плавно поднимает манекен в воздух',
+        keywords: ['вингардиум', 'левиоса', 'левиоза', 'вингард', 'левиос', 'ливиоса', 'левитация']
+      }
+    ];
+
+    let selectedSpellIndex = 0;
+
+    // =========================================================================
+    // 2. WEB AUDIO SYNTHESIZER (No external audio files needed)
+    // =========================================================================
+    let audioCtx = null;
+
+    function ensureAudio() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+    }
+
+    function playSpellSound(spellId) {
+      ensureAudio();
+      if (!audioCtx) return;
+
+      const now = audioCtx.currentTime;
+      const master = audioCtx.createGain();
+      master.gain.value = 0.25;
+      master.connect(audioCtx.destination);
+
+      if (spellId === 'avada') {
+        // Dark sub boom + crackling green lightning
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(140, now);
+        osc.frequency.exponentialRampToValueAtTime(28, now + 0.65);
+        gain.gain.setValueAtTime(0.9, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
+        osc.connect(gain).connect(master);
+        osc.start(now);
+        osc.stop(now + 0.72);
+
+        // High crackle
+        const bufferSize = audioCtx.sampleRate * 0.45;
+        const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.35));
+        }
+        const noise = audioCtx.createBufferSource();
+        noise.buffer = buffer;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(1600, now);
+        filter.frequency.exponentialRampToValueAtTime(320, now + 0.45);
+        noise.connect(filter).connect(master);
+        noise.start(now);
+      } else if (spellId === 'lumos') {
+        // Crystalline ascending chime
+        [523.25, 659.25, 1046.5].forEach((freq, idx) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.05);
+          gain.gain.setValueAtTime(0.001, now + idx * 0.05);
+          gain.gain.linearRampToValueAtTime(0.35, now + idx * 0.05 + 0.04);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.05 + 0.6);
+          osc.connect(gain).connect(master);
+          osc.start(now + idx * 0.05);
+          osc.stop(now + idx * 0.05 + 0.65);
+        });
+      } else if (spellId === 'nox') {
+        // Soft descending extinguish
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(420, now);
+        osc.frequency.exponentialRampToValueAtTime(110, now + 0.32);
+        gain.gain.setValueAtTime(0.4, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+        osc.connect(gain).connect(master);
+        osc.start(now);
+        osc.stop(now + 0.36);
+      } else if (spellId === 'expelliarmus') {
+        // Sharp red blast + forceful thump
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(75, now + 0.35);
+        gain.gain.setValueAtTime(0.6, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+        osc.connect(gain).connect(master);
+        osc.start(now);
+        osc.stop(now + 0.4);
+      } else if (spellId === 'leviosa') {
+        // Airy ascending harp arpeggio
+        [392, 493.88, 587.33, 783.99, 987.77].forEach((freq, idx) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          const t = now + idx * 0.065;
+          osc.frequency.setValueAtTime(freq, t);
+          gain.gain.setValueAtTime(0.001, t);
+          gain.gain.linearRampToValueAtTime(0.28, t + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+          osc.connect(gain).connect(master);
+          osc.start(t);
+          osc.stop(t + 0.58);
+        });
+      } else if (spellId === 'switch') {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(660, now);
+        osc.frequency.exponentialRampToValueAtTime(880, now + 0.06);
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+        osc.connect(gain).connect(master);
+        osc.start(now);
+        osc.stop(now + 0.09);
+      }
+    }
+
+    // =========================================================================
+    // 3. THREE.JS SCENE, CAMERA, RENDERER & WEBXR SETUP
+    // =========================================================================
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x07060e);
+    scene.fog = new THREE.FogExp2(0x07060e, 0.065);
+
+    const camera = new THREE.PerspectiveCamera(
+      70,
+      window.innerWidth / window.innerHeight,
+      0.05,
+      60
+    );
+
+    // Player rig (for consistent eye height on desktop & VR)
+    const playerRig = new THREE.Group();
+    scene.add(playerRig);
+    playerRig.add(camera);
+    camera.position.set(0, 1.62, 0.3);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.xr.enabled = true;
+    document.body.appendChild(renderer.domElement);
+
+    // VRButton (Enter VR)
+    const vrButton = createVRButton(renderer);
+    document.body.appendChild(vrButton);
+
+    // =========================================================================
+    // 4. PROCEDURAL TEXTURES (Glow sprite + Stone floor)
+    // =========================================================================
+    function createGlowTexture(innerColor = '#ffffff', outerColor = 'rgba(255,255,255,0)') {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      const grad = ctx.createRadialGradient(64, 64, 2, 64, 64, 64);
+      grad.addColorStop(0, innerColor);
+      grad.addColorStop(0.3, innerColor);
+      grad.addColorStop(1, outerColor);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 128, 128);
+      const tex = new THREE.CanvasTexture(c);
+      return tex;
+    }
+
+    function createStoneTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#181822';
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Flagstone grid
+      const rows = 8;
+      const cols = 4;
+      const tileH = 512 / rows;
+      const tileW = 512 / cols;
+      for (let r = 0; r < rows; r++) {
+        const offset = (r % 2) * (tileW * 0.5);
+        for (let col = -1; col <= cols; col++) {
+          const x = col * tileW + offset;
+          const y = r * tileH;
+          const shade = 24 + Math.floor(Math.random() * 14);
+          ctx.fillStyle = `rgb(${shade}, ${shade + 1}, ${shade + 8})`;
+          ctx.fillRect(x + 3, y + 3, tileW - 6, tileH - 6);
+        }
+      }
+
+      // Subtle noise speckles
+      for (let i = 0; i < 2400; i++) {
+        const x = Math.random() * 512;
+        const y = Math.random() * 512;
+        const a = Math.random() * 0.08;
+        ctx.fillStyle = Math.random() > 0.5 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a * 1.8})`;
+        ctx.fillRect(x, y, 2, 2);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(6, 6);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const glowTexture = createGlowTexture('#ffffff', 'rgba(255,255,255,0)');
+    const stoneTexture = createStoneTexture();
+
+    // =========================================================================
+    // 5. ATMOSPHERIC DARK HOGWARTS DUELING CHAMBER
+    // =========================================================================
+    const ambientHemi = new THREE.HemisphereLight(0x282b4d, 0x0d0a12, 0.42);
+    scene.add(ambientHemi);
+
+    const moonDirLight = new THREE.DirectionalLight(0x6d7bb8, 0.45);
+    moonDirLight.position.set(2, 8, 3);
+    moonDirLight.castShadow = true;
+    moonDirLight.shadow.mapSize.set(1024, 1024);
+    scene.add(moonDirLight);
+
+    // Subtle warm torchlight at the back of the chamber
+    const torchLightLeft = new THREE.PointLight(0xff8c3b, 3.2, 12, 1.8);
+    torchLightLeft.position.set(-4.2, 2.8, -5.2);
+    scene.add(torchLightLeft);
+
+    const torchLightRight = new THREE.PointLight(0xff8c3b, 3.2, 12, 1.8);
+    torchLightRight.position.set(4.2, 2.8, -5.2);
+    scene.add(torchLightRight);
+
+    // Dynamic flash light for spells
+    const spellFlashLight = new THREE.PointLight(0xffffff, 0, 14, 1.5);
+    spellFlashLight.position.set(0, 1.6, -2.5);
+    scene.add(spellFlashLight);
+
+    const roomGroup = new THREE.Group();
+    scene.add(roomGroup);
+
+    // Floor
+    const floorMat = new THREE.MeshStandardMaterial({
+      map: stoneTexture,
+      roughness: 0.72,
+      metalness: 0.12
+    });
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 16), floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    floor.name = 'environment';
+    roomGroup.add(floor);
+
+    // Dueling carpet runner
+    const rugMat = new THREE.MeshStandardMaterial({
+      color: 0x3b1219,
+      roughness: 0.9,
+      metalness: 0.05
+    });
+    const rug = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 8.2), rugMat);
+    rug.rotation.x = -Math.PI / 2;
+    rug.position.set(0, 0.006, -2.8);
+    rug.receiveShadow = true;
+    roomGroup.add(rug);
+
+    // Gold rug trim
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xb99136, roughness: 0.45, metalness: 0.6 });
+    const rugBorderL = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 8.2), trimMat);
+    rugBorderL.rotation.x = -Math.PI / 2;
+    rugBorderL.position.set(-1.26, 0.008, -2.8);
+    roomGroup.add(rugBorderL);
+    const rugBorderR = rugBorderL.clone();
+    rugBorderR.position.x = 1.26;
+    roomGroup.add(rugBorderR);
+
+    // Walls
+    const wallMat = new THREE.MeshStandardMaterial({
+      map: stoneTexture,
+      color: 0x5c5b6e,
+      roughness: 0.88,
+      metalness: 0.06
+    });
+
+    const backWall = new THREE.Mesh(new THREE.PlaneGeometry(14, 7), wallMat);
+    backWall.position.set(0, 3.5, -7.2);
+    backWall.receiveShadow = true;
+    backWall.name = 'environment';
+    roomGroup.add(backWall);
+
+    const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(16, 7), wallMat);
+    leftWall.rotation.y = Math.PI / 2;
+    leftWall.position.set(-6.5, 3.5, -0.5);
+    leftWall.name = 'environment';
+    roomGroup.add(leftWall);
+
+    const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(16, 7), wallMat);
+    rightWall.rotation.y = -Math.PI / 2;
+    rightWall.position.set(6.5, 3.5, -0.5);
+    rightWall.name = 'environment';
+    roomGroup.add(rightWall);
+
+    const ceiling = new THREE.Mesh(
+      new THREE.PlaneGeometry(14, 16),
+      new THREE.MeshStandardMaterial({ color: 0x090812, roughness: 1 })
+    );
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.position.set(0, 6.8, -0.5);
+    roomGroup.add(ceiling);
+
+    // Gothic Stone Pillars
+    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x262533, roughness: 0.82, metalness: 0.1 });
+    const pillarPositions = [
+      [-5.6, -5.5], [5.6, -5.5],
+      [-5.6, -2.0], [5.6, -2.0],
+      [-5.6, 1.5],  [5.6, 1.5]
+    ];
+    pillarPositions.forEach(([px, pz]) => {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.65, 6.8, 0.65), pillarMat);
+      pillar.position.set(px, 3.4, pz);
+      pillar.castShadow = true;
+      pillar.receiveShadow = true;
+      roomGroup.add(pillar);
+    });
+
+    // Floating Hogwarts Candles
+    const floatingCandles = [];
+    const candleBodyMat = new THREE.MeshStandardMaterial({ color: 0xe8dec8, roughness: 0.7 });
+    const flameMat = new THREE.MeshBasicMaterial({ color: 0xffd27d });
+    for (let i = 0; i < 16; i++) {
+      const candleGroup = new THREE.Group();
+      const h = 0.22 + Math.random() * 0.22;
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.025, h, 8), candleBodyMat);
+      candleGroup.add(body);
+
+      const flame = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 6), flameMat);
+      flame.scale.set(0.7, 1.6, 0.7);
+      flame.position.y = h * 0.5 + 0.03;
+      candleGroup.add(flame);
+
+      const halo = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: glowTexture,
+          color: 0xffae42,
+          transparent: true,
+          opacity: 0.55,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
+      halo.scale.set(0.28, 0.28, 1);
+      halo.position.y = h * 0.5 + 0.03;
+      candleGroup.add(halo);
+
+      const baseY = 3.2 + Math.random() * 1.9;
+      candleGroup.position.set(
+        (Math.random() - 0.5) * 9.5,
+        baseY,
+        -1.0 - Math.random() * 5.6
+      );
+      candleGroup.userData = {
+        baseY,
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.7 + Math.random() * 0.7
+      };
+      roomGroup.add(candleGroup);
+      floatingCandles.push(candleGroup);
+    }
+
+    // Subtle magical dust motes
+    const dustCount = 120;
+    const dustGeo = new THREE.BufferGeometry();
+    const dustPos = new Float32Array(dustCount * 3);
+    for (let i = 0; i < dustCount; i++) {
+      dustPos[i * 3] = (Math.random() - 0.5) * 10;
+      dustPos[i * 3 + 1] = 0.4 + Math.random() * 4.5;
+      dustPos[i * 3 + 2] = 0.5 - Math.random() * 7.5;
+    }
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+    const dustPoints = new THREE.Points(
+      dustGeo,
+      new THREE.PointsMaterial({
+        color: 0xd8c38a,
+        size: 0.035,
+        map: glowTexture,
+        transparent: true,
+        opacity: 0.45,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      })
+    );
+    scene.add(dustPoints);
+
+    // =========================================================================
+    // 6. 3D SPELLBOARD PANEL (CanvasTexture) VISIBLE DIRECTLY IN VR
+    // =========================================================================
+    const boardCanvas = document.createElement('canvas');
+    boardCanvas.width = 1024;
+    boardCanvas.height = 1024;
+    const boardCtx = boardCanvas.getContext('2d');
+    const boardTexture = new THREE.CanvasTexture(boardCanvas);
+    boardTexture.colorSpace = THREE.SRGBColorSpace;
+
+    const micState = {
+      status: 'idle', // 'idle' | 'listening' | 'recognized' | 'error' | 'unsupported'
+      label: 'Ожидание (зажми Trigger)',
+      lastText: 'Скажите заклинание...'
+    };
+
+    function redrawSpellBoard() {
+      const ctx = boardCtx;
+      const W = 1024;
+      const H = 1024;
+
+      // Dark parchment / obsidian backdrop
+      const bg = ctx.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, '#121022');
+      bg.addColorStop(1, '#090814');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      // Ornate gold border
+      ctx.strokeStyle = '#d4af37';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(18, 18, W - 36, H - 36);
+      ctx.strokeStyle = 'rgba(212, 175, 55, 0.35)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(32, 32, W - 64, H - 64);
+
+      // Title
+      ctx.fillStyle = '#f5d77f';
+      ctx.font = 'bold 48px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('КНИГА ЗАКЛИНАНИЙ', W / 2, 102);
+
+      ctx.fillStyle = '#a9a295';
+      ctx.font = '24px "Segoe UI", sans-serif';
+      ctx.fillText('Наведи палочку • Зажми Trigger/Grip • Произнеси заклинание', W / 2, 144);
+
+      // Divider
+      ctx.strokeStyle = 'rgba(212, 175, 55, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(64, 168);
+      ctx.lineTo(W - 64, 168);
+      ctx.stroke();
+
+      // Spell rows
+      let y = 200;
+      const rowH = 114;
+      SPELLS.forEach((sp, i) => {
+        const isSelected = i === selectedSpellIndex;
+
+        // Row card
+        ctx.fillStyle = isSelected ? 'rgba(212, 175, 55, 0.18)' : 'rgba(255, 255, 255, 0.04)';
+        ctx.strokeStyle = isSelected ? '#f5d77f' : 'rgba(255, 255, 255, 0.12)';
+        ctx.lineWidth = isSelected ? 4 : 2;
+        roundRect(ctx, 56, y, W - 112, rowH - 14, 16);
+        ctx.fill();
+        ctx.stroke();
+
+        // Color orb
+        ctx.save();
+        ctx.shadowColor = sp.colorHex;
+        ctx.shadowBlur = 22;
+        ctx.fillStyle = sp.colorHex;
+        ctx.beginPath();
+        ctx.arc(106, y + 50, 20, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Spell name
+        ctx.textAlign = 'left';
+        ctx.fillStyle = isSelected ? '#ffffff' : '#f1e9d8';
+        ctx.font = 'bold 34px "Segoe UI", sans-serif';
+        ctx.fillText(`${i + 1}. «${sp.name}»`, 148, y + 46);
+
+        // Spell effect
+        ctx.fillStyle = '#c5beaf';
+        ctx.font = '24px "Segoe UI", sans-serif';
+        ctx.fillText(sp.effect, 148, y + 82);
+
+        if (isSelected) {
+          ctx.textAlign = 'right';
+          ctx.fillStyle = '#f5d77f';
+          ctx.font = 'bold 22px "Segoe UI", sans-serif';
+          ctx.fillText('ВЫБРАНО (A)', W - 78, y + 56);
+        }
+
+        y += rowH;
+      });
+
+      // Live Microphone Status Box inside VR board
+      const micY = 788;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+      ctx.strokeStyle =
+        micState.status === 'listening'
+          ? '#ff4757'
+          : micState.status === 'recognized'
+            ? '#2ed573'
+            : 'rgba(212, 175, 55, 0.45)';
+      ctx.lineWidth = 4;
+      roundRect(ctx, 56, micY, W - 112, 134, 16);
+      ctx.fill();
+      ctx.stroke();
+
+      // Status dot
+      const dotColor =
+        micState.status === 'listening'
+          ? '#ff4757'
+          : micState.status === 'recognized'
+            ? '#2ed573'
+            : micState.status === 'error' || micState.status === 'unsupported'
+              ? '#ffa502'
+              : '#7d8597';
+
+      ctx.save();
+      ctx.fillStyle = dotColor;
+      ctx.shadowColor = dotColor;
+      ctx.shadowBlur = 18;
+      ctx.beginPath();
+      ctx.arc(102, micY + 46, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 30px "Segoe UI", sans-serif';
+      ctx.fillText(`МИКРОФОН: ${micState.label}`, 132, micY + 56);
+
+      ctx.fillStyle = '#b9c6db';
+      ctx.font = '26px "Segoe UI", sans-serif';
+      const clipped = micState.lastText.length > 48
+        ? micState.lastText.slice(0, 47) + '…'
+        : micState.lastText;
+      ctx.fillText(`Распознано: ${clipped}`, 84, micY + 104);
+
+      // Footer controls hint
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#9b9589';
+      ctx.font = '22px "Segoe UI", sans-serif';
+      ctx.fillText('VR Фолбэк: кнопка [B] — сменить заклинание  •  [A] — применить', W / 2, 968);
+
+      boardTexture.needsUpdate = true;
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    const spellBoardGroup = new THREE.Group();
+    const boardMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.45, 1.45),
+      new THREE.MeshBasicMaterial({ map: boardTexture })
+    );
+    spellBoardGroup.add(boardMesh);
+
+    // Backing wooden frame
+    const boardBack = new THREE.Mesh(
+      new THREE.BoxGeometry(1.52, 1.52, 0.05),
+      new THREE.MeshStandardMaterial({ color: 0x1e1510, roughness: 0.7, metalness: 0.25 })
+    );
+    boardBack.position.z = -0.03;
+    spellBoardGroup.add(boardBack);
+
+    // Place to the left of the player, angled toward them
+    spellBoardGroup.position.set(-2.25, 1.65, -2.05);
+    spellBoardGroup.rotation.y = Math.PI * 0.27;
+    scene.add(spellBoardGroup);
+
+    // =========================================================================
+    // 7. MAGIC WAND + WANDTIP + LUMOS + AIMING RAYCAST BEAM
+    // =========================================================================
+    const wandGroup = new THREE.Group();
+
+    // Handle (carved dark mahogany)
+    const handleMat = new THREE.MeshStandardMaterial({ color: 0x2a160c, roughness: 0.55, metalness: 0.15 });
+    const shaftMat = new THREE.MeshStandardMaterial({ color: 0x4b2a16, roughness: 0.45, metalness: 0.1 });
+    const ringMat = new THREE.MeshStandardMaterial({ color: 0xc8a245, roughness: 0.3, metalness: 0.85 });
+
+    // Orient wand pointing forward along -Z
+    const wandMeshGroup = new THREE.Group();
+    wandMeshGroup.rotation.x = -Math.PI / 2; // +Y becomes -Z (forward)
+
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.014, 0.11, 12), handleMat);
+    handle.position.y = 0.04;
+    wandMeshGroup.add(handle);
+
+    const guardRing = new THREE.Mesh(new THREE.TorusGeometry(0.0125, 0.0028, 8, 16), ringMat);
+    guardRing.rotation.x = Math.PI / 2;
+    guardRing.position.y = 0.095;
+    wandMeshGroup.add(guardRing);
+
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.0042, 0.0105, 0.28, 12), shaftMat);
+    shaft.position.y = 0.235;
+    wandMeshGroup.add(shaft);
+
+    wandGroup.add(wandMeshGroup);
+
+    // wandTip: exact spell emission point at the tip of the wand
+    const wandTip = new THREE.Object3D();
+    wandTip.position.set(0, 0, -0.38);
+    wandGroup.add(wandTip);
+
+    // Lumos light + glowing sphere + halo at wandTip
+    const lumosLight = new THREE.PointLight(0xfff2cc, 0, 14, 1.4);
+    wandTip.add(lumosLight);
+
+    const lumosCoreMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0
+    });
+    const lumosCore = new THREE.Mesh(new THREE.SphereGeometry(0.022, 16, 16), lumosCoreMat);
+    wandTip.add(lumosCore);
+
+    const lumosHaloMat = new THREE.SpriteMaterial({
+      map: glowTexture,
+      color: 0xfff0b8,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const lumosHalo = new THREE.Sprite(lumosHaloMat);
+    lumosHalo.scale.set(0.32, 0.32, 1);
+    wandTip.add(lumosHalo);
+
+    // Voice-listening charge aura at wandTip
+    const chargeSpriteMat = new THREE.SpriteMaterial({
+      map: glowTexture,
+      color: 0x70d6ff,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const chargeSprite = new THREE.Sprite(chargeSpriteMat);
+    chargeSprite.scale.set(0.16, 0.16, 1);
+    wandTip.add(chargeSprite);
+
+    let lumosActive = false;
+    let lumosIntensity = 0;
+
+    // Visible aiming raycast line from wandTip forward (-Z)
+    const aimLineGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 0, -10)
+    ]);
+    const aimLineMat = new THREE.LineBasicMaterial({
+      color: 0x8be9fd,
+      transparent: true,
+      opacity: 0.48
+    });
+    const aimLine = new THREE.Line(aimLineGeo, aimLineMat);
+    wandTip.add(aimLine);
+
+    // Reticle ring at raycast hit point
+    const reticleMat = new THREE.MeshBasicMaterial({
+      color: 0x8be9fd,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.8
+    });
+    const reticle = new THREE.Mesh(new THREE.RingGeometry(0.032, 0.05, 24), reticleMat);
+    reticle.visible = false;
+    scene.add(reticle);
+
+    // Desktop Wand Pivot (used when NOT in VR)
+    const desktopWandPivot = new THREE.Group();
+    desktopWandPivot.position.set(0.32, 1.32, -0.22);
+    playerRig.add(desktopWandPivot);
+    desktopWandPivot.add(wandGroup);
+
+    // =========================================================================
+    // 8. TRAINING MANNEQUINS (3 DUELING DUMMIES)
+    // =========================================================================
+    const mannequins = [];
+    const targetableMeshes = [];
+
+    function createTargetEmblemTexture() {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#2d241e';
+      ctx.fillRect(0, 0, 128, 128);
+      [52, 34, 16].forEach((r, idx) => {
+        ctx.beginPath();
+        ctx.arc(64, 64, r, 0, Math.PI * 2);
+        ctx.fillStyle = idx % 2 === 0 ? '#b98f3a' : '#2d241e';
+        ctx.fill();
+      });
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const targetEmblemTex = createTargetEmblemTexture();
+
+    function createMannequin(homePos, index) {
+      // Pedestal (stays on floor even when mannequin is destroyed/blasted)
+      const pedestal = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.42, 0.48, 0.14, 18),
+        new THREE.MeshStandardMaterial({ color: 0x261f1b, roughness: 0.78, metalness: 0.15 })
+      );
+      pedestal.position.set(homePos.x, 0.07, homePos.z);
+      pedestal.receiveShadow = true;
+      scene.add(pedestal);
+
+      // Respawn / Levitation magic ring on pedestal
+      const ringMatLocal = new THREE.MeshBasicMaterial({
+        color: 0x25ff4b,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0
+      });
+      const magicRing = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.44, 28), ringMatLocal);
+      magicRing.rotation.x = -Math.PI / 2;
+      magicRing.position.set(homePos.x, 0.148, homePos.z);
+      scene.add(magicRing);
+
+      // Mannequin body root
+      const root = new THREE.Group();
+      root.position.set(homePos.x, 0.14, homePos.z);
+      scene.add(root);
+
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0x705136, roughness: 0.8 });
+      const robeMat = new THREE.MeshStandardMaterial({ color: 0x201d2e, roughness: 0.85 });
+      const trimGold = new THREE.MeshStandardMaterial({ color: 0xb68d3a, roughness: 0.5, metalness: 0.45 });
+      const headMat = new THREE.MeshStandardMaterial({ color: 0x9c7b58, roughness: 0.75 });
+
+      const parts = [];
+
+      // Center wooden post
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 1.55, 10), woodMat);
+      post.position.y = 0.775;
+      post.castShadow = true;
+      root.add(post);
+      parts.push(post);
+
+      // Lower robe skirt
+      const skirt = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.82, 12), robeMat);
+      skirt.position.y = 0.46;
+      skirt.castShadow = true;
+      root.add(skirt);
+      parts.push(skirt);
+
+      // Torso
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.62, 12), robeMat);
+      torso.position.y = 1.1;
+      torso.castShadow = true;
+      root.add(torso);
+      parts.push(torso);
+
+      // Target medallion on chest
+      const chestTarget = new THREE.Mesh(
+        new THREE.CircleGeometry(0.13, 18),
+        new THREE.MeshStandardMaterial({ map: targetEmblemTex, roughness: 0.6 })
+      );
+      chestTarget.position.set(0, 1.13, 0.215);
+      root.add(chestTarget);
+      parts.push(chestTarget);
+
+      // Shoulders crossbar (arms)
+      const arms = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.88, 10), woodMat);
+      arms.rotation.z = Math.PI / 2;
+      arms.position.y = 1.32;
+      arms.castShadow = true;
+      root.add(arms);
+      parts.push(arms);
+
+      // Shoulder pads
+      [-0.27, 0.27].forEach((sx) => {
+        const pad = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 10), trimGold);
+        pad.position.set(sx, 1.34, 0);
+        root.add(pad);
+        parts.push(pad);
+      });
+
+      // Head
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 14, 14), headMat);
+      head.scale.set(0.92, 1.12, 0.92);
+      head.position.y = 1.62;
+      head.castShadow = true;
+      root.add(head);
+      parts.push(head);
+
+      // Wizard hat on mannequin
+      const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.025, 14), robeMat);
+      hatBrim.position.y = 1.76;
+      root.add(hatBrim);
+      parts.push(hatBrim);
+
+      const hatCone = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.36, 12), robeMat);
+      hatCone.position.set(0, 1.94, -0.02);
+      hatCone.rotation.x = -0.14;
+      root.add(hatCone);
+      parts.push(hatCone);
+
+      // Invisible generous hit-box for smooth aiming in VR
+      const hitBox = new THREE.Mesh(
+        new THREE.BoxGeometry(0.78, 2.05, 0.55),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      hitBox.position.y = 1.05;
+      root.add(hitBox);
+
+      const mannequin = {
+        index,
+        root,
+        hitBox,
+        magicRing,
+        homePos: new THREE.Vector3(homePos.x, 0.14, homePos.z),
+        state: 'idle', // 'idle' | 'dead' | 'knockback' | 'levitating' | 'respawning'
+        timer: 0,
+        velocity: new THREE.Vector3(),
+        angVel: new THREE.Vector3(),
+        phase: index * 1.7
+      };
+
+      hitBox.userData.mannequin = mannequin;
+      targetableMeshes.push(hitBox);
+      mannequins.push(mannequin);
+      return mannequin;
+    }
+
+    createMannequin(new THREE.Vector3(-1.55, 0, -3.7), 0);
+    createMannequin(new THREE.Vector3(0.0, 0, -4.15), 1);
+    createMannequin(new THREE.Vector3(1.55, 0, -3.7), 2);
+
+    // =========================================================================
+    // 9. VISUAL SPELL EFFECTS (BEAMS, PARTICLES, SHATTER DEBRIS)
+    // =========================================================================
+    const activeBeams = [];
+    const activeParticles = [];
+
+    function spawnSpellBeam(startPos, endPos, colorHex, thickness = 0.028, duration = 0.36) {
+      const dir = new THREE.Vector3().subVectors(endPos, startPos);
+      const len = Math.max(dir.length(), 0.1);
+
+      const group = new THREE.Group();
+      const coreGeo = new THREE.CylinderGeometry(thickness * 0.45, thickness * 0.45, len, 8);
+      coreGeo.translate(0, len / 2, 0);
+      coreGeo.rotateX(Math.PI / 2);
+      const coreMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 1
+      });
+      const core = new THREE.Mesh(coreGeo, coreMat);
+      group.add(core);
+
+      const outerGeo = new THREE.CylinderGeometry(thickness * 1.5, thickness * 1.5, len, 8);
+      outerGeo.translate(0, len / 2, 0);
+      outerGeo.rotateX(Math.PI / 2);
+      const outerMat = new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: 0.78,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const outer = new THREE.Mesh(outerGeo, outerMat);
+      group.add(outer);
+
+      group.position.copy(startPos);
+      group.lookAt(endPos);
+      scene.add(group);
+
+      activeBeams.push({ group, coreMat, outerMat, life: duration, maxLife: duration });
+    }
+
+    function spawnBurstParticles(pos, colorHex, count = 24, speed = 3.2, isDebris = false) {
+      for (let i = 0; i < count; i++) {
+        let mesh;
+        if (isDebris) {
+          const s = 0.05 + Math.random() * 0.11;
+          mesh = new THREE.Mesh(
+            new THREE.BoxGeometry(s, s * (0.6 + Math.random()), s * 0.7),
+            new THREE.MeshStandardMaterial({
+              color: Math.random() > 0.4 ? 0x3b2c22 : colorHex,
+              emissive: colorHex,
+              emissiveIntensity: Math.random() > 0.5 ? 0.9 : 0.2,
+              roughness: 0.7
+            })
+          );
+        } else {
+          mesh = new THREE.Sprite(
+            new THREE.SpriteMaterial({
+              map: glowTexture,
+              color: colorHex,
+              transparent: true,
+              opacity: 0.95,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false
+            })
+          );
+          const sz = 0.08 + Math.random() * 0.14;
+          mesh.scale.set(sz, sz, 1);
+        }
+
+        mesh.position.copy(pos);
+        mesh.position.x += (Math.random() - 0.5) * 0.25;
+        mesh.position.y += (Math.random() - 0.5) * 0.35;
+        mesh.position.z += (Math.random() - 0.5) * 0.25;
+
+        const vel = new THREE.Vector3(
+          (Math.random() - 0.5) * speed * 2,
+          (Math.random() * 0.8 + 0.2) * speed,
+          (Math.random() - 0.5) * speed * 2
+        );
+        scene.add(mesh);
+
+        activeParticles.push({
+          mesh,
+          vel,
+          rotVel: new THREE.Vector3(
+            (Math.random() - 0.5) * 9,
+            (Math.random() - 0.5) * 9,
+            (Math.random() - 0.5) * 9
+          ),
+          gravity: isDebris ? 7.5 : 1.8,
+          life: isDebris ? 1.15 : 0.65,
+          maxLife: isDebris ? 1.15 : 0.65,
+          isDebris
+        });
+      }
+    }
+
+    function triggerFlash(pos, colorHex, intensity = 10) {
+      spellFlashLight.color.setHex(colorHex);
+      spellFlashLight.position.copy(pos);
+      spellFlashLight.intensity = intensity;
+    }
+
+    // =========================================================================
+    // 10. RAYCASTING & SPELL CASTING LOGIC
+    // =========================================================================
+    const raycaster = new THREE.Raycaster();
+    const tempWorldPos = new THREE.Vector3();
+    const tempWorldQuat = new THREE.Quaternion();
+    const tempForward = new THREE.Vector3();
+    let currentAimHit = { point: new THREE.Vector3(0, 1.5, -5), mannequin: null, distance: 10 };
+
+    function updateAimRaycast() {
+      wandTip.getWorldPosition(tempWorldPos);
+      wandTip.getWorldQuaternion(tempWorldQuat);
+      tempForward.set(0, 0, -1).applyQuaternion(tempWorldQuat).normalize();
+
+      raycaster.set(tempWorldPos, tempForward);
+      raycaster.far = 18;
+
+      // Check active (non-dead) mannequins first
+      const activeHitBoxes = mannequins
+        .filter((m) => m.state !== 'dead')
+        .map((m) => m.hitBox);
+
+      const hits = raycaster.intersectObjects([...activeHitBoxes, floor, backWall, leftWall, rightWall], false);
+
+      const activeSpell = SPELLS[selectedSpellIndex];
+      if (hits.length > 0) {
+        const hit = hits[0];
+        currentAimHit.point.copy(hit.point);
+        currentAimHit.distance = hit.distance;
+        currentAimHit.mannequin = hit.object.userData.mannequin || null;
+
+        // Trim visible aiming line to hit distance
+        const posAttr = aimLine.geometry.attributes.position;
+        posAttr.setXYZ(1, 0, 0, -hit.distance);
+        posAttr.needsUpdate = true;
+
+        reticle.visible = true;
+        reticle.position.copy(hit.point).addScaledVector(tempForward, -0.02);
+        reticle.lookAt(tempWorldPos);
+
+        if (currentAimHit.mannequin) {
+          reticleMat.color.setHex(activeSpell.color);
+          reticle.scale.setScalar(1.35);
+          aimLineMat.color.setHex(activeSpell.color);
+          aimLineMat.opacity = 0.8;
+        } else {
+          reticleMat.color.setHex(0xc9d6ff);
+          reticle.scale.setScalar(0.85);
+          aimLineMat.color.setHex(0x8be9fd);
+          aimLineMat.opacity = 0.35;
+        }
+      } else {
+        currentAimHit.mannequin = null;
+        currentAimHit.distance = 12;
+        currentAimHit.point.copy(tempWorldPos).addScaledVector(tempForward, 12);
+
+        const posAttr = aimLine.geometry.attributes.position;
+        posAttr.setXYZ(1, 0, 0, -12);
+        posAttr.needsUpdate = true;
+        reticle.visible = false;
+        aimLineMat.color.setHex(0x8be9fd);
+        aimLineMat.opacity = 0.32;
+      }
+    }
+
+    const spellToastEl = document.getElementById('spell-toast');
+    let toastTimer = null;
+
+    function showSpellToast(spell) {
+      spellToastEl.textContent = spell.name + '!';
+      spellToastEl.style.color = spell.colorHex;
+      spellToastEl.classList.add('visible');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        spellToastEl.classList.remove('visible');
+      }, 1300);
+    }
+
+    function castSpell(spellId) {
+      const spellIdx = SPELLS.findIndex((s) => s.id === spellId);
+      if (spellIdx === -1) return;
+      const spell = SPELLS[spellIdx];
+
+      // Sync selected spell indicator for visual clarity
+      selectedSpellIndex = spellIdx;
+      updateDesktopSpellBar();
+      redrawSpellBoard();
+
+      playSpellSound(spell.id);
+      showSpellToast(spell);
+
+      wandTip.getWorldPosition(tempWorldPos);
+      const targetPoint = currentAimHit.point.clone();
+      const targetMannequin = currentAimHit.mannequin;
+
+      if (spell.id === 'lumos') {
+        lumosActive = true;
+        spawnBurstParticles(tempWorldPos, spell.color, 14, 1.2, false);
+        triggerFlash(tempWorldPos, spell.color, 6);
+        return;
+      }
+
+      if (spell.id === 'nox') {
+        lumosActive = false;
+        spawnBurstParticles(tempWorldPos, spell.color, 10, 0.9, false);
+        return;
+      }
+
+      // Offensive / telekinetic beam spells
+      spawnSpellBeam(tempWorldPos, targetPoint, spell.color, spell.id === 'avada' ? 0.04 : 0.028, 0.42);
+      triggerFlash(targetPoint, spell.color, spell.id === 'avada' ? 14 : 9);
+      spawnBurstParticles(targetPoint, spell.color, 20, 2.8, false);
+
+      if (!targetMannequin || targetMannequin.state === 'dead') return;
+
+      const mCenter = targetMannequin.root.position.clone().add(new THREE.Vector3(0, 1.1, 0));
+
+      if (spell.id === 'avada') {
+        // Shatter & destroy mannequin -> respawn in 5 seconds
+        spawnBurstParticles(mCenter, 0x25ff4b, 28, 4.2, true);
+        spawnBurstParticles(mCenter, 0x55ff77, 24, 3.0, false);
+        targetMannequin.state = 'dead';
+        targetMannequin.timer = 5.0;
+        targetMannequin.root.visible = false;
+        targetMannequin.magicRing.material.color.setHex(0x25ff4b);
+        targetMannequin.magicRing.material.opacity = 0.75;
+      } else if (spell.id === 'expelliarmus') {
+        // Blast mannequin sharply backward
+        const pushDir = new THREE.Vector3().subVectors(mCenter, tempWorldPos);
+        pushDir.y = 0;
+        if (pushDir.lengthSq() < 0.01) pushDir.set(0, 0, -1);
+        pushDir.normalize();
+
+        targetMannequin.state = 'knockback';
+        targetMannequin.timer = 3.6;
+        targetMannequin.velocity.set(pushDir.x * 7.8, 2.6, pushDir.z * 7.8);
+        targetMannequin.angVel.set(-5.8, (Math.random() - 0.5) * 4.5, (Math.random() - 0.5) * 3.0);
+        targetMannequin.magicRing.material.color.setHex(0xff2e2e);
+        targetMannequin.magicRing.material.opacity = 0.6;
+      } else if (spell.id === 'leviosa') {
+        // Smoothly levitate mannequin into the air
+        targetMannequin.state = 'levitating';
+        targetMannequin.timer = 6.2;
+        targetMannequin.velocity.set(0, 0, 0);
+        targetMannequin.angVel.set(0, 0, 0);
+        targetMannequin.magicRing.material.color.setHex(0x4ef2ff);
+        targetMannequin.magicRing.material.opacity = 0.85;
+      }
+    }
+
+    function cycleSpell(delta = 1) {
+      selectedSpellIndex = (selectedSpellIndex + delta + SPELLS.length) % SPELLS.length;
+      playSpellSound('switch');
+      updateDesktopSpellBar();
+      redrawSpellBoard();
+    }
+
+    // =========================================================================
+    // 11. WEB SPEECH API (RUSSIAN 'ru-RU') + MIC STATUS HUD
+    // =========================================================================
+    const micDotEl = document.getElementById('mic-dot');
+    const micLabelEl = document.getElementById('mic-label');
+    const micTranscriptEl = document.getElementById('mic-transcript');
+    const micToggleBtn = document.getElementById('mic-toggle-btn');
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition = null;
+    let isRecognitionRunning = false;
+    let micHoldCount = 0; // Active holds (VR Trigger/Grip or PC V/RMB)
+    let continuousMicEnabled = false; // Optional toggle on PC
+    let voiceCastInCurrentHold = false;
+    let lastVoiceCastTime = 0;
+
+    function setMicUI(status, label, lastText) {
+      micState.status = status;
+      micState.label = label;
+      if (lastText !== undefined) micState.lastText = lastText;
+
+      micDotEl.className = 'mic-dot';
+      if (status === 'listening') micDotEl.classList.add('listening');
+      else if (status === 'recognized') micDotEl.classList.add('recognized');
+      else if (status === 'error' || status === 'unsupported') micDotEl.classList.add('error');
+
+      micLabelEl.textContent = `Микрофон: ${label}`;
+      micTranscriptEl.textContent = micState.lastText;
+      redrawSpellBoard();
+    }
+
+    function matchSpellFromTranscript(rawText) {
+      const text = rawText.toLowerCase().replace(/ё/g, 'е').trim();
+      if (!text) return null;
+      for (const spell of SPELLS) {
+        for (const kw of spell.keywords) {
+          if (text.includes(kw)) return spell;
+        }
+      }
+      return null;
+    }
+
+    if (SpeechRecognition) {
+      recognition = new SpeechRecognition();
+      recognition.lang = 'ru-RU';
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 3;
+
+      recognition.onstart = () => {
+        isRecognitionRunning = true;
+        setMicUI('listening', 'СЛУШАЕТ...', micState.lastText);
+      };
+
+      recognition.onresult = (event) => {
+        let combined = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const res = event.results[i];
+          for (let alt = 0; alt < res.length; alt++) {
+            const phrase = res[alt].transcript;
+            if (alt === 0) combined += phrase + ' ';
+            const matched = matchSpellFromTranscript(phrase);
+            const now = performance.now();
+            if (matched && now - lastVoiceCastTime > 850) {
+              lastVoiceCastTime = now;
+              voiceCastInCurrentHold = true;
+              setMicUI('recognized', 'РАСПОЗНАНО!', `«${matched.name}»`);
+              castSpell(matched.id);
+              return;
+            }
+          }
+        }
+        if (combined.trim()) {
+          setMicUI('listening', 'СЛУШАЕТ...', `«${combined.trim()}»`);
+        }
+      };
+
+      recognition.onerror = (event) => {
+        if (event.error === 'no-speech' || event.error === 'aborted') return;
+        const msg =
+          event.error === 'not-allowed'
+            ? 'Нет доступа к микрофону'
+            : `Ошибка: ${event.error}`;
+        setMicUI('error', 'ОШИБКА', msg);
+        continuousMicEnabled = false;
+        micToggleBtn.classList.remove('active');
+        micToggleBtn.textContent = 'Вкл. голос';
+      };
+
+      recognition.onend = () => {
+        isRecognitionRunning = false;
+        if (micHoldCount > 0 || continuousMicEnabled) {
+          try {
+            recognition.start();
+          } catch (_) {}
+        } else {
+          if (micState.status === 'listening') {
+            setMicUI('idle', 'ожидание');
+          }
+        }
+      };
+    } else {
+      setMicUI('unsupported', 'не поддерживается', 'Используйте кнопки A/B или 1–5 + Пробел');
+      micToggleBtn.disabled = true;
+      micToggleBtn.style.opacity = '0.45';
+    }
+
+    function beginVoiceHold() {
+      ensureAudio();
+      micHoldCount++;
+      voiceCastInCurrentHold = false;
+      if (recognition && !isRecognitionRunning) {
+        try {
+          recognition.start();
+        } catch (_) {}
+      } else if (isRecognitionRunning) {
+        setMicUI('listening', 'СЛУШАЕТ...');
+      }
+    }
+
+    function endVoiceHold() {
+      micHoldCount = Math.max(0, micHoldCount - 1);
+      if (micHoldCount === 0 && !continuousMicEnabled) {
+        if (recognition && isRecognitionRunning) {
+          try {
+            recognition.stop();
+          } catch (_) {}
+        }
+        if (micState.status === 'listening') {
+          setMicUI('idle', 'ожидание');
+        }
+      }
+    }
+
+    micToggleBtn.addEventListener('click', () => {
+      ensureAudio();
+      if (!recognition) return;
+      continuousMicEnabled = !continuousMicEnabled;
+      if (continuousMicEnabled) {
+        micToggleBtn.classList.add('active');
+        micToggleBtn.textContent = 'Выкл. голос';
+        if (!isRecognitionRunning) {
+          try {
+            recognition.start();
+          } catch (_) {}
+        }
+      } else {
+        micToggleBtn.classList.remove('active');
+        micToggleBtn.textContent = 'Вкл. голос';
+        if (micHoldCount === 0 && isRecognitionRunning) {
+          try {
+            recognition.stop();
+          } catch (_) {}
+        }
+        setMicUI('idle', 'ожидание');
+      }
+    });
+
+    // =========================================================================
+    // 12. WEBXR CONTROLLERS (META QUEST RIGHT-HAND WAND + A/B FALLBACK)
+    // =========================================================================
+    const controllers = [renderer.xr.getController(0), renderer.xr.getController(1)];
+    let wandController = controllers[0];
+    let triggerPressTime = 0;
+
+    controllers.forEach((ctrl, idx) => {
+      playerRig.add(ctrl);
+      ctrl.userData = {
+        index: idx,
+        handedness: null,
+        inputSource: null,
+        prevA: false,
+        prevB: false
+      };
+
+      ctrl.addEventListener('connected', (event) => {
+        ctrl.userData.inputSource = event.data;
+        ctrl.userData.handedness = event.data.handedness;
+
+        // Attach wand to the right controller (or fallback to first connected)
+        if (event.data.handedness === 'right' || !wandController.userData.handedness) {
+          wandController = ctrl;
+          if (renderer.xr.isPresenting) {
+            attachWandToVRController();
+          }
+        }
+      });
+
+      ctrl.addEventListener('disconnected', () => {
+        ctrl.userData.inputSource = null;
+        ctrl.userData.handedness = null;
+      });
+
+      // Trigger hold -> Voice command listening (quick tap fallback casts selected spell)
+      ctrl.addEventListener('selectstart', () => {
+        if (ctrl !== wandController) return;
+        triggerPressTime = performance.now();
+        beginVoiceHold();
+      });
+
+      ctrl.addEventListener('selectend', () => {
+        if (ctrl !== wandController) return;
+        const heldMs = performance.now() - triggerPressTime;
+        const didVoiceCast = voiceCastInCurrentHold;
+        endVoiceHold();
+        // Quick tap on Trigger (< 320ms) without voice acts as convenient instant cast
+        if (!didVoiceCast && heldMs < 320) {
+          castSpell(SPELLS[selectedSpellIndex].id);
+        }
+      });
+
+      // Squeeze / Grip hold -> Voice command listening
+      ctrl.addEventListener('squeezestart', () => {
+        if (ctrl !== wandController) return;
+        beginVoiceHold();
+      });
+
+      ctrl.addEventListener('squeezeend', () => {
+        if (ctrl !== wandController) return;
+        endVoiceHold();
+      });
+    });
+
+    function attachWandToVRController() {
+      wandController.add(wandGroup);
+      wandGroup.position.set(0, -0.015, 0.02);
+      wandGroup.rotation.set(0, 0, 0);
+    }
+
+    function attachWandToDesktop() {
+      desktopWandPivot.add(wandGroup);
+      wandGroup.position.set(0, 0, 0);
+      wandGroup.rotation.set(0, 0, 0);
+    }
+
+    renderer.xr.addEventListener('sessionstart', () => {
+      document.body.classList.add('in-vr');
+      camera.position.set(0, 0, 0);
+      attachWandToVRController();
+      ensureAudio();
+      redrawSpellBoard();
+    });
+
+    renderer.xr.addEventListener('sessionend', () => {
+      document.body.classList.remove('in-vr');
+      camera.position.set(0, 1.62, 0.3);
+      attachWandToDesktop();
+    });
+
+    function pollVRGamepadButtons() {
+      if (!renderer.xr.isPresenting) return;
+      for (const ctrl of controllers) {
+        const src = ctrl.userData.inputSource;
+        if (!src || !src.gamepad) continue;
+        const btns = src.gamepad.buttons;
+
+        // Meta Quest Touch standard mapping: buttons[4] = A/X, buttons[5] = B/Y
+        const aPressed = Boolean(btns[4] && btns[4].pressed);
+        const bPressed = Boolean(btns[5] && btns[5].pressed);
+
+        if (aPressed && !ctrl.userData.prevA) {
+          castSpell(SPELLS[selectedSpellIndex].id);
+        }
+        if (bPressed && !ctrl.userData.prevB) {
+          cycleSpell(1);
+        }
+
+        ctrl.userData.prevA = aPressed;
+        ctrl.userData.prevB = bPressed;
+      }
+    }
+
+    // =========================================================================
+    // 13. DESKTOP FALLBACK CONTROLS (MOUSE AIM, CLICK/SPACE CAST, 1-5, V/RMB)
+    // =========================================================================
+    const spellBarEl = document.getElementById('spell-bar');
+
+    function buildDesktopSpellBar() {
+      spellBarEl.innerHTML = '';
+      SPELLS.forEach((sp, i) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'spell-pill' + (i === selectedSpellIndex ? ' selected' : '');
+        btn.innerHTML = `
+          <span class="spell-swatch" style="background:${sp.colorHex}; box-shadow:0 0 8px ${sp.colorHex}"></span>
+          <span>${sp.name}</span>
+          <span class="spell-key">${i + 1}</span>
+        `;
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          selectedSpellIndex = i;
+          updateDesktopSpellBar();
+          redrawSpellBoard();
+          castSpell(sp.id);
+        });
+        spellBarEl.appendChild(btn);
+      });
+    }
+
+    function updateDesktopSpellBar() {
+      const pills = spellBarEl.querySelectorAll('.spell-pill');
+      pills.forEach((el, idx) => {
+        el.classList.toggle('selected', idx === selectedSpellIndex);
+      });
+    }
+
+    buildDesktopSpellBar();
+    redrawSpellBoard();
+
+    const mouseNdc = new THREE.Vector2(0, 0);
+    const desktopAimRay = new THREE.Raycaster();
+    const desktopAimPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 4.0);
+    const desktopTargetWorld = new THREE.Vector3(0, 1.35, -4.0);
+
+    window.addEventListener('pointermove', (e) => {
+      if (renderer.xr.isPresenting) return;
+      mouseNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
+      mouseNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    });
+
+    window.addEventListener('pointerdown', (e) => {
+      if (renderer.xr.isPresenting) return;
+      if (e.target.closest('#hud') || e.target.closest('#VRButton')) return;
+      ensureAudio();
+
+      if (e.button === 0) {
+        castSpell(SPELLS[selectedSpellIndex].id);
+      } else if (e.button === 2) {
+        beginVoiceHold();
+      }
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      if (renderer.xr.isPresenting) return;
+      if (e.button === 2) {
+        endVoiceHold();
+      }
+    });
+
+    window.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    window.addEventListener('wheel', (e) => {
+      if (renderer.xr.isPresenting) return;
+      cycleSpell(e.deltaY > 0 ? 1 : -1);
+    }, { passive: true });
+
+    let vKeyHeld = false;
+    window.addEventListener('keydown', (e) => {
+      if (renderer.xr.isPresenting) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        castSpell(SPELLS[selectedSpellIndex].id);
+      } else if (e.code === 'Tab') {
+        e.preventDefault();
+        cycleSpell(1);
+      } else if (e.key >= '1' && e.key <= '5') {
+        selectedSpellIndex = parseInt(e.key, 10) - 1;
+        playSpellSound('switch');
+        updateDesktopSpellBar();
+        redrawSpellBoard();
+      } else if (e.code === 'KeyV' && !vKeyHeld) {
+        vKeyHeld = true;
+        beginVoiceHold();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'KeyV' && vKeyHeld) {
+        vKeyHeld = false;
+        endVoiceHold();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // =========================================================================
+    // 14. MAIN ANIMATION LOOP (VR + DESKTOP)
+    // =========================================================================
+    const clock = new THREE.Clock();
+    const desktopLookMatrix = new THREE.Matrix4();
+    const worldUp = new THREE.Vector3(0, 1, 0);
+
+    renderer.setAnimationLoop(() => {
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      // 1. Desktop wand aiming (-Z points toward mouse target in 3D)
+      if (!renderer.xr.isPresenting) {
+        desktopAimRay.setFromCamera(mouseNdc, camera);
+        const intersectPt = new THREE.Vector3();
+        if (desktopAimRay.ray.intersectPlane(desktopAimPlane, intersectPt)) {
+          desktopTargetWorld.lerp(intersectPt, 0.25);
+        }
+        // Subtle breathing sway
+        desktopWandPivot.position.y = 1.32 + Math.sin(elapsed * 2.1) * 0.012;
+        desktopLookMatrix.lookAt(desktopWandPivot.position, desktopTargetWorld, worldUp);
+        desktopWandPivot.quaternion.setFromRotationMatrix(desktopLookMatrix);
+      } else {
+        pollVRGamepadButtons();
+      }
+
+      // 2. Raycast from wandTip
+      updateAimRaycast();
+
+      // 3. Lumos / Nox smooth light transition
+      const targetLumos = lumosActive ? 1 : 0;
+      lumosIntensity = THREE.MathUtils.lerp(lumosIntensity, targetLumos, dt * 8);
+      lumosLight.intensity = lumosIntensity * 8.5 + (lumosActive ? Math.sin(elapsed * 14) * 0.25 : 0);
+      lumosCoreMat.opacity = lumosIntensity;
+      lumosHaloMat.opacity = lumosIntensity * 0.92;
+      const haloScale = 0.28 + lumosIntensity * 0.16 + Math.sin(elapsed * 9) * 0.015;
+      lumosHalo.scale.set(haloScale, haloScale, 1);
+
+      // 4. Voice-listening charge aura on wandTip
+      const isCharging = micHoldCount > 0 || continuousMicEnabled;
+      const targetCharge = isCharging ? 0.85 : 0;
+      chargeSpriteMat.opacity = THREE.MathUtils.lerp(chargeSpriteMat.opacity, targetCharge, dt * 10);
+      if (chargeSpriteMat.opacity > 0.02) {
+        const s = 0.13 + Math.sin(elapsed * 16) * 0.03;
+        chargeSprite.scale.set(s, s, 1);
+      }
+
+      // 5. Spell flash decay
+      if (spellFlashLight.intensity > 0.01) {
+        spellFlashLight.intensity = Math.max(0, spellFlashLight.intensity - dt * 28);
+      }
+
+      // 6. Flicker chamber torches & bob floating candles
+      torchLightLeft.intensity = 3.0 + Math.sin(elapsed * 7.3) * 0.35 + Math.cos(elapsed * 13.1) * 0.2;
+      torchLightRight.intensity = 3.0 + Math.cos(elapsed * 6.9) * 0.35 + Math.sin(elapsed * 11.7) * 0.2;
+
+      for (const candle of floatingCandles) {
+        const d = candle.userData;
+        candle.position.y = d.baseY + Math.sin(elapsed * d.speed + d.phase) * 0.08;
+      }
+
+      // 7. Update mannequins
+      for (const m of mannequins) {
+        if (m.state === 'idle') {
+          m.root.position.lerp(m.homePos, dt * 5);
+          m.root.rotation.x = THREE.MathUtils.lerp(m.root.rotation.x, 0, dt * 6);
+          m.root.rotation.z = THREE.MathUtils.lerp(m.root.rotation.z, Math.sin(elapsed * 1.4 + m.phase) * 0.025, dt * 6);
+          m.root.rotation.y = THREE.MathUtils.lerp(m.root.rotation.y, Math.sin(elapsed * 0.7 + m.phase) * 0.08, dt * 4);
+          m.root.scale.lerp(new THREE.Vector3(1, 1, 1), dt * 6);
+          m.magicRing.material.opacity = THREE.MathUtils.lerp(m.magicRing.material.opacity, 0, dt * 4);
+        } else if (m.state === 'dead') {
+          m.timer -= dt;
+          // Pulse respawn ring on pedestal
+          m.magicRing.material.opacity = 0.25 + Math.abs(Math.sin(elapsed * 4)) * 0.45;
+          m.magicRing.rotation.z += dt * 1.5;
+          if (m.timer <= 0) {
+            // Respawn with magical scale-up
+            m.state = 'idle';
+            m.root.position.copy(m.homePos);
+            m.root.rotation.set(0, 0, 0);
+            m.root.scale.set(0.05, 0.05, 0.05);
+            m.root.visible = true;
+            spawnBurstParticles(m.homePos.clone().add(new THREE.Vector3(0, 1.0, 0)), 0xf3d27a, 16, 1.6, false);
+          }
+        } else if (m.state === 'knockback') {
+          m.timer -= dt;
+          m.velocity.y -= 9.8 * dt;
+          m.root.position.addScaledVector(m.velocity, dt);
+          m.root.rotation.x += m.angVel.x * dt;
+          m.root.rotation.y += m.angVel.y * dt;
+          m.root.rotation.z += m.angVel.z * dt;
+
+          // Floor bounce & friction
+          if (m.root.position.y < 0.22) {
+            m.root.position.y = 0.22;
+            m.velocity.y *= -0.28;
+            m.velocity.x *= 0.82;
+            m.velocity.z *= 0.82;
+            m.angVel.multiplyScalar(0.8);
+          }
+          // Back wall stop
+          if (m.root.position.z < -6.6) {
+            m.root.position.z = -6.6;
+            m.velocity.z *= -0.3;
+          }
+
+          if (m.timer <= 0) {
+            m.state = 'idle';
+          }
+        } else if (m.state === 'levitating') {
+          m.timer -= dt;
+          const targetY = m.homePos.y + 1.55 + Math.sin(elapsed * 2.6 + m.phase) * 0.16;
+          m.root.position.x = THREE.MathUtils.lerp(m.root.position.x, m.homePos.x, dt * 3);
+          m.root.position.z = THREE.MathUtils.lerp(m.root.position.z, m.homePos.z, dt * 3);
+          m.root.position.y = THREE.MathUtils.lerp(m.root.position.y, targetY, dt * 2.4);
+          m.root.rotation.y += dt * 0.85;
+          m.root.rotation.x = THREE.MathUtils.lerp(m.root.rotation.x, Math.sin(elapsed * 1.9) * 0.14, dt * 3);
+          m.root.rotation.z = THREE.MathUtils.lerp(m.root.rotation.z, Math.cos(elapsed * 1.6) * 0.12, dt * 3);
+          m.magicRing.material.opacity = 0.55 + Math.sin(elapsed * 6) * 0.25;
+
+          if (m.timer <= 0) {
+            m.state = 'idle';
+          }
+        }
+      }
+
+      // 8. Update spell beams
+      for (let i = activeBeams.length - 1; i >= 0; i--) {
+        const b = activeBeams[i];
+        b.life -= dt;
+        const t = Math.max(0, b.life / b.maxLife);
+        b.coreMat.opacity = t;
+        b.outerMat.opacity = t * 0.78;
+        b.group.scale.set(0.6 + t * 0.6, 0.6 + t * 0.6, 1);
+        if (b.life <= 0) {
+          scene.remove(b.group);
+          b.group.traverse((obj) => {
+            if (obj.geometry) obj.geometry.dispose();
+            if (obj.material) obj.material.dispose();
+          });
+          activeBeams.splice(i, 1);
+        }
+      }
+
+      // 9. Update burst particles & shatter debris
+      for (let i = activeParticles.length - 1; i >= 0; i--) {
+        const p = activeParticles[i];
+        p.life -= dt;
+        p.vel.y -= p.gravity * dt;
+        p.mesh.position.addScaledVector(p.vel, dt);
+        if (p.isDebris) {
+          p.mesh.rotation.x += p.rotVel.x * dt;
+          p.mesh.rotation.y += p.rotVel.y * dt;
+          p.mesh.rotation.z += p.rotVel.z * dt;
+          if (p.mesh.position.y < 0.05) {
+            p.mesh.position.y = 0.05;
+            p.vel.y *= -0.35;
+            p.vel.x *= 0.7;
+            p.vel.z *= 0.7;
+          }
+        } else {
+          p.mesh.material.opacity = Math.max(0, p.life / p.maxLife);
+        }
+
+        if (p.life <= 0) {
+          scene.remove(p.mesh);
+          if (p.mesh.geometry) p.mesh.geometry.dispose();
+          if (p.mesh.material) p.mesh.material.dispose();
+          activeParticles.splice(i, 1);
+        }
+      }
+
+      renderer.render(scene, camera);
+    });
+  </script>
+</body>
+</html>
